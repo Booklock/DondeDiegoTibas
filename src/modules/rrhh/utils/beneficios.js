@@ -38,7 +38,10 @@ export function periodoAguinaldo(anio) {
   return { desde: `${anio - 1}-12-01`, hasta: `${anio}-11-30` }
 }
 
-/** Año del período de aguinaldo en curso (en diciembre ya corre el siguiente). */
+/**
+ * Año del aguinaldo que toca ver hoy: de enero a noviembre el período en
+ * curso; en diciembre el que acaba de cerrar el 30 nov (el que se paga).
+ */
 export function anioAguinaldoActual(fecha = new Date()) {
-  return fecha.getMonth() === 11 ? fecha.getFullYear() + 1 : fecha.getFullYear()
+  return fecha.getFullYear()
 }
