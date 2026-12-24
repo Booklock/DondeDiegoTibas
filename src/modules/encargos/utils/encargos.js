@@ -89,3 +89,21 @@ export function lineasDe(enc) {
 export function resumenPedido(lineas) {
   return lineas.map(textoLinea).join(', ')
 }
+
+// Ordena para la vista: primero los próximos (del más cercano al más lejano),
+// después los que ya pasaron (del más reciente al más viejo) y al final los
+// que no tienen fecha. Un encargo de hoy sin hora cuenta como próximo.
+export function ordenarPorProximidad(lista, ahora = new Date()) {
+  const hoy = hoyStr(ahora)
+  const proximos = [], pasados = [], sinFecha = []
+  for (const e of lista) {
+    if (!e.fecha_entrega) { sinFecha.push(e); continue }
+    const m = momentoRetiro(e)
+    const yaPaso = m ? m < ahora : e.fecha_entrega < hoy
+    ;(yaPaso ? pasados : proximos).push(e)
+  }
+  proximos.sort(compararEncargos)
+  pasados.sort((a, b) => compararEncargos(b, a))
+  sinFecha.sort((a, b) => ((a.created_at ?? '') < (b.created_at ?? '') ? -1 : 1))
+  return { proximos, pasados, sinFecha }
+}
