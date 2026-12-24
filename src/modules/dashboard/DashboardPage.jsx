@@ -19,7 +19,7 @@ export default function DashboardPage() {
       supabase
         .from('encargos')
         .select('id', { count: 'exact', head: true })
-        .eq('pagado', false),
+        .eq('entregado', false),
     ]).then(([{ count: pagos }, { count: encargos }]) => {
       setBadges({ pagos: pagos ?? 0, encargos: encargos ?? 0 })
     })
