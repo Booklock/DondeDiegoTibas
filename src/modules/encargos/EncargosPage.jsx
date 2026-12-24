@@ -77,17 +77,17 @@ export default function EncargosPage() {
     return true
   })
 
-  // Próximos agrupados por día (del más cercano al más lejano), luego los
-  // que ya pasaron y al final los que no tienen fecha.
+  // Primero los vencidos, luego los próximos agrupados por día (del más
+  // cercano al más lejano) y al final los que no tienen fecha.
   const { proximos, pasados, sinFecha } = ordenarPorProximidad(visible)
   const grupos = []
+  if (pasados.length) grupos.push({ clave: 'pasados', titulo: 'Vencidos · ya pasó la hora de retiro', items: pasados, pasado: true })
   for (const enc of proximos) {
     const clave = enc.fecha_entrega
     const ultimo = grupos[grupos.length - 1]
     if (ultimo && ultimo.clave === clave) ultimo.items.push(enc)
     else grupos.push({ clave, titulo: etiquetaDia(clave), items: [enc] })
   }
-  if (pasados.length) grupos.push({ clave: 'pasados', titulo: 'Ya pasó la hora de retiro', items: pasados, pasado: true })
   if (sinFecha.length) grupos.push({ clave: 'sin-fecha', titulo: 'Sin fecha de retiro', items: sinFecha })
 
   const totalPendiente = lista.filter(e => !e.pagado).reduce((s,e) => s + (Number(e.precio) || 0), 0)
