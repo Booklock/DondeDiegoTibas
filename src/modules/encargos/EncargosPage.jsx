@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import { ClipboardList, Plus, Edit2, Trash2, X, CheckCircle, Circle, Clock, Bell, BellRing } from 'lucide-react'
 import {
-  AVISO_MINUTOS, PRODUCTOS, TAMANOS, cantidadLinea, compararEncargos, fmtHora, hoyStr,
+  AVISO_MINUTOS, PRODUCTOS, TAMANOS, cantidadLinea, fmtHora, hoyStr, ordenarPorProximidad,
   lineaVacia, lineasDe, minutosParaRetiro, resumenPedido, tipoSugerido,
 } from './utils/encargos'
 import { pedirPermiso, permisoNotificaciones } from './utils/notificaciones'
@@ -64,7 +64,7 @@ export default function EncargosPage() {
       .select('*')
       .order('created_at', { ascending: true })
     setError(err ? `No se pudieron cargar los encargos: ${err.message}` : '')
-    setLista((data ?? []).slice().sort(compararEncargos))
+    setLista(data ?? [])
     setLoading(false)
   }
 
@@ -76,14 +76,18 @@ export default function EncargosPage() {
     return true
   })
 
-  // Agrupa por día de entrega (la lista ya viene ordenada por fecha y hora)
+  // Próximos agrupados por día (del más cercano al más lejano), luego los
+  // que ya pasaron y al final los que no tienen fecha.
+  const { proximos, pasados, sinFecha } = ordenarPorProximidad(visible)
   const grupos = []
-  for (const enc of visible) {
-    const clave = enc.fecha_entrega ?? ''
+  for (const enc of proximos) {
+    const clave = enc.fecha_entrega
     const ultimo = grupos[grupos.length - 1]
     if (ultimo && ultimo.clave === clave) ultimo.items.push(enc)
-    else grupos.push({ clave, items: [enc] })
+    else grupos.push({ clave, titulo: etiquetaDia(clave), items: [enc] })
   }
+  if (pasados.length) grupos.push({ clave: 'pasados', titulo: 'Ya pasó la hora de retiro', items: pasados, pasado: true })
+  if (sinFecha.length) grupos.push({ clave: 'sin-fecha', titulo: 'Sin fecha de retiro', items: sinFecha })
 
   const totalPendiente = lista.filter(e => !e.pagado).reduce((s,e) => s + (Number(e.precio) || 0), 0)
 
@@ -213,8 +217,8 @@ export default function EncargosPage() {
       ) : (
         <div className="space-y-4">
           {grupos.map(grupo => (
-          <section key={grupo.clave || 'sin-fecha'} className="space-y-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-500 px-1">{etiquetaDia(grupo.clave)}</h2>
+          <section key={grupo.clave} className="space-y-2">
+            <h2 className={`text-xs font-semibold uppercase tracking-wide px-1 ${grupo.pasado ? 'text-red-600' : 'text-gray-500'}`}>{grupo.titulo}</h2>
         <ul className="space-y-2">
           {grupo.items.map(enc => {
             const min = minutosParaRetiro(enc)
@@ -233,6 +237,9 @@ export default function EncargosPage() {
                   </button>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
+                      {grupo.pasado && (
+                        <span className="text-xs font-medium text-red-600">{fmtDate(enc.fecha_entrega)}</span>
+                      )}
                       {enc.hora_entrega && (
                         <span className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
                           <Clock size={13} /> {fmtHora(enc.hora_entrega)}
