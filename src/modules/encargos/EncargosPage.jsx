@@ -16,7 +16,7 @@ function fmtDate(str) {
 }
 
 const EMPTY = {
-  cliente: '', items: [lineaVacia()], precio: '', pagado: false,
+  cliente: '', items: [lineaVacia()], precio: '', pagado: false, entregado: false,
   contacto: '', fecha_entrega: '', hora_entrega: '', notas: ''
 }
 
@@ -72,8 +72,8 @@ export default function EncargosPage() {
   useEffect(() => { cargar() }, [])
 
   const visible = lista.filter(e => {
-    if (filtro === 'pendientes') return !e.pagado
-    if (filtro === 'pagados') return e.pagado
+    if (filtro === 'pendientes') return !e.entregado
+    if (filtro === 'entregados') return e.entregado
     return true
   })
 
@@ -105,6 +105,7 @@ export default function EncargosPage() {
       items: lineasDe(enc).map(l => ({ ...lineaVacia(), ...l })),
       precio: enc.precio != null ? String(enc.precio) : '',
       pagado: enc.pagado,
+      entregado: !!enc.entregado,
       contacto: enc.contacto ?? '',
       fecha_entrega: enc.fecha_entrega ?? '',
       hora_entrega: enc.hora_entrega ? enc.hora_entrega.slice(0, 5) : '',
@@ -127,6 +128,7 @@ export default function EncargosPage() {
       peso: null,
       precio: form.precio !== '' ? Number(form.precio) : null,
       pagado: form.pagado,
+      entregado: form.entregado,
       contacto: form.contacto.trim() || null,
       fecha_entrega: form.fecha_entrega || null,
       hora_entrega: form.hora_entrega || null,
@@ -145,10 +147,11 @@ export default function EncargosPage() {
     avisarCambio()
   }
 
-  async function marcarPagado(id, valor) {
-    const { error: err } = await supabase.from('encargos').update({ pagado: valor }).eq('id', id)
+  async function actualizar(id, cambios) {
+    const { error: err } = await supabase.from('encargos').update(cambios).eq('id', id)
     if (err) setError(`No se pudo actualizar: ${err.message}`)
     cargar()
+    avisarCambio()
   }
 
   async function eliminar(id) {
@@ -180,7 +183,7 @@ export default function EncargosPage() {
       </div>
 
       <div className="flex gap-1 bg-gray-100 p-1 rounded-lg w-fit">
-        {[['pendientes','Pendientes'],['pagados','Pagados'],['todos','Todos']].map(([val,lbl]) => (
+        {[['pendientes','Pendientes'],['entregados','Entregados'],['todos','Todos']].map(([val,lbl]) => (
           <button key={val}
             onClick={() => setFiltro(val)}
             className={`px-3 py-1.5 text-sm rounded-md font-medium transition-colors ${
@@ -213,7 +216,7 @@ export default function EncargosPage() {
         <p className="text-sm text-gray-400 py-8 text-center">Cargando…</p>
       ) : visible.length === 0 ? (
         <p className="text-sm text-gray-400 py-8 text-center">
-          {filtro === 'pendientes' ? 'No hay encargos pendientes.' : filtro === 'pagados' ? 'No hay encargos pagados.' : 'No hay encargos registrados.'}
+          {filtro === 'pendientes' ? 'No hay encargos pendientes.' : filtro === 'entregados' ? 'No hay encargos entregados.' : 'No hay encargos registrados.'}
         </p>
       ) : (
         <div className="space-y-4">
@@ -223,15 +226,17 @@ export default function EncargosPage() {
         <ul className="space-y-2">
           {grupo.items.map(enc => {
             const min = minutosParaRetiro(enc)
-            const porSalir = min != null && min >= 0 && min <= AVISO_MINUTOS
+            const porSalir = !enc.entregado && min != null && min >= 0 && min <= AVISO_MINUTOS
             return (
             <li key={enc.id} className={`bg-white border rounded-xl p-4 flex items-start justify-between gap-3 ${
-              porSalir ? 'border-amber-300 ring-1 ring-amber-200' : enc.pagado ? 'border-gray-100 opacity-70' : 'border-gray-200'
+              porSalir ? 'border-amber-300 ring-1 ring-amber-200' : enc.entregado ? 'border-gray-100 opacity-70' : 'border-gray-200'
             }`}>
               <div className="min-w-0 flex-1">
                 <div className="flex items-start gap-2">
-                  <button onClick={() => marcarPagado(enc.id, !enc.pagado)} className="shrink-0 mt-0.5">
-                    {enc.pagado
+                  <button onClick={() => actualizar(enc.id, { entregado: !enc.entregado })} className="shrink-0 mt-0.5"
+                    title={enc.entregado ? 'Marcar como no entregado' : 'Marcar como entregado'}
+                    aria-label={enc.entregado ? 'Marcar como no entregado' : 'Marcar como entregado'}>
+                    {enc.entregado
                       ? <CheckCircle size={18} className="text-green-500" />
                       : <Circle size={18} className="text-gray-300 hover:text-green-400 transition-colors" />
                     }
@@ -246,7 +251,7 @@ export default function EncargosPage() {
                           <Clock size={13} /> {fmtHora(enc.hora_entrega)}
                         </span>
                       )}
-                      <p className={`font-medium text-gray-900 ${enc.pagado ? 'line-through text-gray-400' : ''}`}>{enc.cliente}</p>
+                      <p className={`font-medium text-gray-900 ${enc.entregado ? 'line-through text-gray-400' : ''}`}>{enc.cliente}</p>
                     </div>
                     {porSalir && (
                       <p className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 mt-1">
@@ -268,8 +273,17 @@ export default function EncargosPage() {
                       {enc.contacto && (
                         <span className="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full">{enc.contacto}</span>
                       )}
-                      {enc.pagado && (
-                        <span className="text-xs bg-green-50 text-green-700 px-2 py-0.5 rounded-full">Pagado</span>
+                      <button type="button" onClick={() => actualizar(enc.id, { pagado: !enc.pagado })}
+                        title={enc.pagado ? 'Marcar como no pagado' : 'Marcar como pagado'}
+                        className={`text-xs px-2 py-0.5 rounded-full font-medium border transition-colors ${
+                          enc.pagado
+                            ? 'bg-green-50 text-green-700 border-green-200 hover:bg-green-100'
+                            : 'bg-white text-red-600 border-red-200 hover:bg-red-50'
+                        }`}>
+                        {enc.pagado ? '✓ Pagado' : 'Sin pagar'}
+                      </button>
+                      {enc.entregado && (
+                        <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">Entregado</span>
                       )}
                     </div>
                     {enc.notas && <p className="text-xs text-gray-400 mt-1">{enc.notas}</p>}
@@ -370,6 +384,15 @@ export default function EncargosPage() {
                 />
                 Ya pagó
               </label>
+              {editId && (
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input type="checkbox" className="rounded"
+                    checked={form.entregado}
+                    onChange={e => setForm(f => ({ ...f, entregado: e.target.checked }))}
+                  />
+                  Ya se entregó
+                </label>
+              )}
             </div>
 
             {errorForm && (

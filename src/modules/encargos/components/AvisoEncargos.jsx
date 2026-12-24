@@ -27,10 +27,15 @@ export default function AvisoEncargos() {
     async function cargar() {
       const { data } = await supabase
         .from('encargos')
-        .select('id, cliente, pedido, peso, items, fecha_entrega, hora_entrega')
+        .select('*')
         .eq('fecha_entrega', hoyStr())
         .not('hora_entrega', 'is', null)
-      if (activo && data) { encargosRef.current = data; setEncargos(data) }
+      if (activo && data) {
+        // Los ya entregados no necesitan aviso
+        const pendientes = data.filter(e => !e.entregado)
+        encargosRef.current = pendientes
+        setEncargos(pendientes)
+      }
     }
     cargar()
     const id = setInterval(cargar, RECARGA_MS)
