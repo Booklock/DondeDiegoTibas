@@ -6,6 +6,7 @@ import {
   lineaVacia, lineasDe, minutosParaRetiro, resumenPedido, tipoSugerido,
 } from './utils/encargos'
 import { pedirPermiso, permisoNotificaciones } from './utils/notificaciones'
+import HoraAmPm from './components/HoraAmPm'
 
 const fmt = n => new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', maximumFractionDigits: 0 }).format(n)
 function fmtDate(str) {
@@ -334,7 +335,7 @@ export default function EncargosPage() {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">Fecha de retiro</label>
                   <input type="date"
@@ -345,10 +346,9 @@ export default function EncargosPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">Hora de retiro</label>
-                  <input type="time"
-                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  <HoraAmPm
                     value={form.hora_entrega}
-                    onChange={e => setForm(f => ({ ...f, hora_entrega: e.target.value }))}
+                    onChange={hora_entrega => setForm(f => ({ ...f, hora_entrega }))}
                   />
                 </div>
               </div>
