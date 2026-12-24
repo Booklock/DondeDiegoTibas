@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
 import { ClipboardList, Plus, Edit2, Trash2, X, CheckCircle, Circle, Clock, Bell, BellRing } from 'lucide-react'
-import { AVISO_MINUTOS, compararEncargos, fmtHora, hoyStr, minutosParaRetiro } from './utils/encargos'
+import {
+  AVISO_MINUTOS, PRODUCTOS, TAMANOS, cantidadLinea, compararEncargos, fmtHora, hoyStr,
+  lineaVacia, lineasDe, minutosParaRetiro, resumenPedido, tipoSugerido,
+} from './utils/encargos'
 import { pedirPermiso, permisoNotificaciones } from './utils/notificaciones'
 
 const fmt = n => new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', maximumFractionDigits: 0 }).format(n)
@@ -12,7 +15,7 @@ function fmtDate(str) {
 }
 
 const EMPTY = {
-  cliente: '', pedido: '', peso: '', precio: '', pagado: false,
+  cliente: '', items: [lineaVacia()], precio: '', pagado: false,
   contacto: '', fecha_entrega: '', hora_entrega: '', notas: ''
 }
 
@@ -90,8 +93,7 @@ export default function EncargosPage() {
   function abrirEditar(enc) {
     setForm({
       cliente: enc.cliente,
-      pedido: enc.pedido,
-      peso: enc.peso ?? '',
+      items: lineasDe(enc).map(l => ({ ...lineaVacia(), ...l })),
       precio: enc.precio != null ? String(enc.precio) : '',
       pagado: enc.pagado,
       contacto: enc.contacto ?? '',
@@ -104,12 +106,14 @@ export default function EncargosPage() {
   }
 
   async function guardar() {
-    if (!form.cliente.trim() || !form.pedido.trim()) return
+    const items = lineasValidas(form.items)
+    if (!form.cliente.trim() || items.length === 0) return
     setSaving(true)
     const payload = {
       cliente: form.cliente.trim(),
-      pedido: form.pedido.trim(),
-      peso: form.peso.trim() || null,
+      items,
+      pedido: resumenPedido(items),
+      peso: null,
       precio: form.precio !== '' ? Number(form.precio) : null,
       pagado: form.pagado,
       contacto: form.contacto.trim() || null,
@@ -227,10 +231,14 @@ export default function EncargosPage() {
                         <BellRing size={12} /> {min === 0 ? 'Sale ahora' : `Sale en ${min} min`}
                       </p>
                     )}
-                    {enc.peso && (
-                      <p className="text-sm text-gray-700 mt-1"><span className="text-gray-400">Peso:</span> {enc.peso}</p>
-                    )}
-                    <p className="text-sm text-gray-700 mt-0.5"><span className="text-gray-400">Producto:</span> {enc.pedido}</p>
+                    <ul className="mt-1.5 space-y-0.5">
+                      {lineasDe(enc).map((l, i) => (
+                        <li key={i} className="text-sm text-gray-700 flex gap-2">
+                          <span className="font-semibold text-gray-900 min-w-[4.5rem]">{cantidadLinea(l) || '—'}</span>
+                          <span>{l.producto}</span>
+                        </li>
+                      ))}
+                    </ul>
                     <div className="flex flex-wrap gap-2 mt-1.5">
                       {enc.precio != null && (
                         <span className="text-xs bg-gray-100 text-gray-700 px-2 py-0.5 rounded-full font-medium">{fmt(enc.precio)}</span>
@@ -281,24 +289,10 @@ export default function EncargosPage() {
                   placeholder="Nombre del cliente"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Peso</label>
-                <input
-                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  value={form.peso}
-                  onChange={e => setForm(f => ({ ...f, peso: e.target.value }))}
-                  placeholder="Ej: 2 kg"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Producto *</label>
-                <textarea rows={2}
-                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 resize-none"
-                  value={form.pedido}
-                  onChange={e => setForm(f => ({ ...f, pedido: e.target.value }))}
-                  placeholder="Ej: Chicharrón de posta"
-                />
-              </div>
+              <LineasPedido
+                items={form.items}
+                onChange={items => setForm(f => ({ ...f, items }))}
+              />
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">Precio (₡)</label>
@@ -359,7 +353,7 @@ export default function EncargosPage() {
 
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setModal(false)} className="px-4 py-2 text-sm rounded-lg border border-gray-200 hover:bg-gray-50">Cancelar</button>
-              <button onClick={guardar} disabled={saving || !form.cliente.trim() || !form.pedido.trim()}
+              <button onClick={guardar} disabled={saving || !form.cliente.trim() || lineasValidas(form.items).length === 0}
                 className="px-4 py-2 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-50 transition-colors">
                 {saving ? 'Guardando…' : 'Guardar'}
               </button>
@@ -367,6 +361,92 @@ export default function EncargosPage() {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// Solo las líneas con producto; normaliza según el tipo.
+function lineasValidas(items) {
+  return items
+    .filter(l => l.producto.trim())
+    .map(l => l.tipo === 'tamano'
+      ? { producto: l.producto.trim(), tipo: 'tamano', tamano: l.tamano, cantidad: Math.max(1, Number(l.cantidad) || 1) }
+      : { producto: l.producto.trim(), tipo: 'peso', peso: l.peso.trim() })
+}
+
+const campoCls = 'min-w-0 bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500'
+const inputCls = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500'
+
+function LineasPedido({ items, onChange }) {
+  function cambiar(i, cambios) {
+    onChange(items.map((l, j) => (j === i ? { ...l, ...cambios } : l)))
+  }
+  function cambiarProducto(i, producto) {
+    const anterior = items[i]
+    // Si el tipo era el sugerido para el producto anterior, se ajusta al nuevo
+    const ajustar = anterior.tipo === tipoSugerido(anterior.producto)
+    cambiar(i, ajustar ? { producto, tipo: tipoSugerido(producto) } : { producto })
+  }
+  return (
+    <div>
+      <label className="block text-xs font-medium text-gray-700 mb-1">Pedido *</label>
+      <datalist id="productos-encargo">
+        {PRODUCTOS.map(p => <option key={p} value={p} />)}
+      </datalist>
+      <div className="space-y-2">
+        {items.map((l, i) => (
+          <div key={i} className="border border-gray-200 rounded-xl p-2.5 space-y-2 bg-gray-50">
+            <div className="flex gap-2">
+              <input list="productos-encargo" className={inputCls + ' bg-white'}
+                value={l.producto}
+                onChange={e => cambiarProducto(i, e.target.value)}
+                placeholder="Producto (ej: Chicharrón)"
+              />
+              {items.length > 1 && (
+                <button type="button" onClick={() => onChange(items.filter((_, j) => j !== i))}
+                  className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50 shrink-0" aria-label="Quitar línea">
+                  <Trash2 size={14} />
+                </button>
+              )}
+            </div>
+            <div className="flex gap-2 items-center">
+              <div className="flex bg-white border border-gray-200 rounded-lg p-0.5 shrink-0">
+                {[['peso', 'Por peso'], ['tamano', 'Por tamaño']].map(([val, lbl]) => (
+                  <button key={val} type="button" onClick={() => cambiar(i, { tipo: val })}
+                    className={`px-2 py-1 text-xs rounded-md font-medium ${l.tipo === val ? 'bg-brand-600 text-white' : 'text-gray-500'}`}>
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+              {l.tipo === 'peso' ? (
+                <input className={campoCls + ' flex-1'}
+                  value={l.peso}
+                  onChange={e => cambiar(i, { peso: e.target.value })}
+                  placeholder="Ej: 1 kg"
+                />
+              ) : (
+                <div className="flex gap-1.5 flex-1 min-w-0">
+                  <input type="number" min={1} className={campoCls + ' w-14 shrink-0 px-2'}
+                    value={l.cantidad}
+                    onChange={e => cambiar(i, { cantidad: e.target.value })}
+                    aria-label="Cantidad"
+                  />
+                  <select className={campoCls + ' flex-1 px-2'}
+                    value={l.tamano}
+                    onChange={e => cambiar(i, { tamano: e.target.value })}
+                    aria-label="Tamaño">
+                    {TAMANOS.map(t => <option key={t}>{t}</option>)}
+                  </select>
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      <button type="button" onClick={() => onChange([...items, lineaVacia()])}
+        className="mt-2 flex items-center gap-1 text-sm text-brand-700 font-medium hover:underline">
+        <Plus size={14} /> Agregar producto
+      </button>
     </div>
   )
 }

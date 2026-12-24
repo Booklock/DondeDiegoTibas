@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BellRing, X } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
-import { encargosPorSalir, fmtHora, hoyStr, minutosParaRetiro } from '../utils/encargos'
+import { cantidadLinea, encargosPorSalir, fmtHora, hoyStr, lineasDe, minutosParaRetiro } from '../utils/encargos'
 import { mostrarNotificacion, permisoNotificaciones, registrarServiceWorker } from '../utils/notificaciones'
 
 const RECARGA_MS = 2 * 60 * 1000 // vuelve a leer los encargos de hoy
@@ -27,7 +27,7 @@ export default function AvisoEncargos() {
     async function cargar() {
       const { data } = await supabase
         .from('encargos')
-        .select('id, cliente, pedido, peso, fecha_entrega, hora_entrega')
+        .select('id, cliente, pedido, peso, items, fecha_entrega, hora_entrega')
         .eq('fecha_entrega', hoyStr())
         .not('hora_entrega', 'is', null)
       if (activo && data) { encargosRef.current = data; setEncargos(data) }
@@ -55,7 +55,7 @@ export default function AvisoEncargos() {
         // si el permiso llega después, el aviso igual sale.
         if (permisoNotificaciones() !== 'granted' || localStorage.getItem(clave)) continue
         localStorage.setItem(clave, '1')
-        const detalle = [e.peso, e.pedido].filter(Boolean).join(' · ')
+        const detalle = lineasDe(e).map(l => [cantidadLinea(l), l.producto].filter(Boolean).join(' ')).join('\n')
         mostrarNotificacion(`Encargo de ${e.cliente} sale a las ${fmtHora(e.hora_entrega)}`, {
           body: detalle,
           tag: clave,
@@ -82,8 +82,11 @@ export default function AvisoEncargos() {
               <p className="text-sm font-semibold text-amber-900">
                 {e.cliente} — {fmtHora(e.hora_entrega)}
               </p>
-              {e.peso && <p className="text-xs text-amber-800">{e.peso}</p>}
-              <p className="text-xs text-amber-800">{e.pedido}</p>
+              {lineasDe(e).map((l, i) => (
+                <p key={i} className="text-xs text-amber-800">
+                  {cantidadLinea(l) && <span className="font-semibold">{cantidadLinea(l)} </span>}{l.producto}
+                </p>
+              ))}
               <p className="text-xs text-amber-700 mt-0.5">
                 {min <= 0 ? 'Sale ahora' : `Sale en ${min} min`}
               </p>
