@@ -49,3 +49,43 @@ export function encargosPorSalir(lista, ahora = new Date()) {
     return min != null && min >= 0 && min <= AVISO_MINUTOS
   })
 }
+
+// ── Líneas del pedido ────────────────────────────────────────────────
+export const PRODUCTOS = ['Chicharrón', 'Panzada', 'Posta', 'Costilla', 'Alitas', 'Pork Belly', 'Ceviche', 'Chifrijo']
+// Productos que se venden por tamaño en vez de por peso
+export const PRODUCTOS_POR_TAMANO = ['Ceviche', 'Chifrijo']
+export const TAMANOS = ['Pequeño', 'Mediano', 'Grande']
+
+export function lineaVacia() {
+  return { producto: '', tipo: 'peso', peso: '', tamano: 'Mediano', cantidad: 1 }
+}
+
+export function tipoSugerido(producto) {
+  const p = (producto ?? '').trim().toLowerCase()
+  return PRODUCTOS_POR_TAMANO.some(x => x.toLowerCase() === p) ? 'tamano' : 'peso'
+}
+
+// Cantidad de la línea en texto: "2 kg" o "2 × Grande"
+export function cantidadLinea(l) {
+  if (l.tipo === 'tamano') {
+    const n = Number(l.cantidad) || 1
+    return `${n} × ${l.tamano}`
+  }
+  return l.peso ?? ''
+}
+
+export function textoLinea(l) {
+  const c = cantidadLinea(l)
+  return c ? `${l.producto} (${c})` : l.producto
+}
+
+// Líneas de un encargo; los encargos viejos (sin items) se ven como una sola línea.
+export function lineasDe(enc) {
+  if (Array.isArray(enc.items) && enc.items.length) return enc.items
+  if (!enc.pedido) return []
+  return [{ producto: enc.pedido, tipo: 'peso', peso: enc.peso ?? '' }]
+}
+
+export function resumenPedido(lineas) {
+  return lineas.map(textoLinea).join(', ')
+}
