@@ -42,6 +42,8 @@ export default function EncargosPage() {
   const [form, setForm] = useState(EMPTY)
   const [editId, setEditId] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [errorForm, setErrorForm] = useState('')
   const [permiso, setPermiso] = useState(permisoNotificaciones())
   const [, setTick] = useState(0)
 
@@ -57,10 +59,11 @@ export default function EncargosPage() {
 
   async function cargar() {
     setLoading(true)
-    const { data } = await supabase
+    const { data, error: err } = await supabase
       .from('encargos')
       .select('*')
       .order('created_at', { ascending: true })
+    setError(err ? `No se pudieron cargar los encargos: ${err.message}` : '')
     setLista((data ?? []).slice().sort(compararEncargos))
     setLoading(false)
   }
@@ -87,6 +90,7 @@ export default function EncargosPage() {
   function abrirNuevo() {
     setForm({ ...EMPTY, fecha_entrega: hoyStr() })
     setEditId(null)
+    setErrorForm('')
     setModal(true)
   }
 
@@ -102,6 +106,7 @@ export default function EncargosPage() {
       notas: enc.notas ?? ''
     })
     setEditId(enc.id)
+    setErrorForm('')
     setModal(true)
   }
 
@@ -109,6 +114,7 @@ export default function EncargosPage() {
     const items = lineasValidas(form.items)
     if (!form.cliente.trim() || items.length === 0) return
     setSaving(true)
+    setErrorForm('')
     const payload = {
       cliente: form.cliente.trim(),
       items,
@@ -121,25 +127,29 @@ export default function EncargosPage() {
       hora_entrega: form.hora_entrega || null,
       notas: form.notas.trim() || null,
     }
-    if (editId) {
-      await supabase.from('encargos').update(payload).eq('id', editId)
-    } else {
-      await supabase.from('encargos').insert(payload)
-    }
+    const { error: err } = editId
+      ? await supabase.from('encargos').update(payload).eq('id', editId)
+      : await supabase.from('encargos').insert(payload)
     setSaving(false)
+    if (err) {
+      setErrorForm(`No se pudo guardar: ${err.message}`)
+      return
+    }
     setModal(false)
     cargar()
     avisarCambio()
   }
 
   async function marcarPagado(id, valor) {
-    await supabase.from('encargos').update({ pagado: valor }).eq('id', id)
+    const { error: err } = await supabase.from('encargos').update({ pagado: valor }).eq('id', id)
+    if (err) setError(`No se pudo actualizar: ${err.message}`)
     cargar()
   }
 
   async function eliminar(id) {
     if (!confirm('¿Eliminar este encargo?')) return
-    await supabase.from('encargos').delete().eq('id', id)
+    const { error: err } = await supabase.from('encargos').delete().eq('id', id)
+    if (err) setError(`No se pudo eliminar: ${err.message}`)
     cargar()
     avisarCambio()
   }
@@ -188,6 +198,10 @@ export default function EncargosPage() {
         <p className="text-xs text-gray-500 bg-gray-100 rounded-lg px-3 py-2">
           Las notificaciones están bloqueadas en este navegador. Igual vas a ver el aviso dentro de la app; para recibirlas, permitilas en la configuración del sitio.
         </p>
+      )}
+
+      {error && (
+        <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>
       )}
 
       {loading ? (
@@ -351,6 +365,9 @@ export default function EncargosPage() {
               </label>
             </div>
 
+            {errorForm && (
+              <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{errorForm}</p>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setModal(false)} className="px-4 py-2 text-sm rounded-lg border border-gray-200 hover:bg-gray-50">Cancelar</button>
               <button onClick={guardar} disabled={saving || !form.cliente.trim() || lineasValidas(form.items).length === 0}
