@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase'
-import { ClipboardList, Plus, Edit2, Trash2, X, CheckCircle, Circle } from 'lucide-react'
+import { ClipboardList, Plus, Edit2, Trash2, X, CheckCircle, Circle, Clock, Bell, BellRing } from 'lucide-react'
+import { AVISO_MINUTOS, compararEncargos, fmtHora, hoyStr, minutosParaRetiro } from './utils/encargos'
+import { pedirPermiso, permisoNotificaciones } from './utils/notificaciones'
 
 const fmt = n => new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', maximumFractionDigits: 0 }).format(n)
 function fmtDate(str) {
@@ -10,8 +12,23 @@ function fmtDate(str) {
 }
 
 const EMPTY = {
-  cliente: '', pedido: '', precio: '', pagado: false,
-  contacto: '', fecha_entrega: '', notas: ''
+  cliente: '', pedido: '', peso: '', precio: '', pagado: false,
+  contacto: '', fecha_entrega: '', hora_entrega: '', notas: ''
+}
+
+function etiquetaDia(fecha) {
+  if (!fecha) return 'Sin fecha de entrega'
+  const hoy = new Date()
+  const manana = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1)
+  if (fecha === hoyStr(hoy)) return `Hoy · ${fmtDate(fecha)}`
+  if (fecha === hoyStr(manana)) return `Mañana · ${fmtDate(fecha)}`
+  const [y, m, d] = fecha.split('-').map(Number)
+  const dia = new Date(y, m - 1, d).toLocaleDateString('es-CR', { weekday: 'long' })
+  return `${dia.charAt(0).toUpperCase()}${dia.slice(1)} · ${fmtDate(fecha)}`
+}
+
+function avisarCambio() {
+  window.dispatchEvent(new Event('encargos:cambio'))
 }
 
 export default function EncargosPage() {
@@ -22,14 +39,26 @@ export default function EncargosPage() {
   const [form, setForm] = useState(EMPTY)
   const [editId, setEditId] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [permiso, setPermiso] = useState(permisoNotificaciones())
+  const [, setTick] = useState(0)
+
+  // Refresca los "sale en X min" cada 30 s
+  useEffect(() => {
+    const id = setInterval(() => setTick(t => t + 1), 30000)
+    return () => clearInterval(id)
+  }, [])
+
+  async function activarAvisos() {
+    setPermiso(await pedirPermiso())
+  }
 
   async function cargar() {
     setLoading(true)
     const { data } = await supabase
       .from('encargos')
       .select('*')
-      .order('created_at', { ascending: false })
-    setLista(data ?? [])
+      .order('created_at', { ascending: true })
+    setLista((data ?? []).slice().sort(compararEncargos))
     setLoading(false)
   }
 
@@ -41,10 +70,19 @@ export default function EncargosPage() {
     return true
   })
 
+  // Agrupa por día de entrega (la lista ya viene ordenada por fecha y hora)
+  const grupos = []
+  for (const enc of visible) {
+    const clave = enc.fecha_entrega ?? ''
+    const ultimo = grupos[grupos.length - 1]
+    if (ultimo && ultimo.clave === clave) ultimo.items.push(enc)
+    else grupos.push({ clave, items: [enc] })
+  }
+
   const totalPendiente = lista.filter(e => !e.pagado).reduce((s,e) => s + (Number(e.precio) || 0), 0)
 
   function abrirNuevo() {
-    setForm(EMPTY)
+    setForm({ ...EMPTY, fecha_entrega: hoyStr() })
     setEditId(null)
     setModal(true)
   }
@@ -53,10 +91,12 @@ export default function EncargosPage() {
     setForm({
       cliente: enc.cliente,
       pedido: enc.pedido,
+      peso: enc.peso ?? '',
       precio: enc.precio != null ? String(enc.precio) : '',
       pagado: enc.pagado,
       contacto: enc.contacto ?? '',
       fecha_entrega: enc.fecha_entrega ?? '',
+      hora_entrega: enc.hora_entrega ? enc.hora_entrega.slice(0, 5) : '',
       notas: enc.notas ?? ''
     })
     setEditId(enc.id)
@@ -69,10 +109,12 @@ export default function EncargosPage() {
     const payload = {
       cliente: form.cliente.trim(),
       pedido: form.pedido.trim(),
+      peso: form.peso.trim() || null,
       precio: form.precio !== '' ? Number(form.precio) : null,
       pagado: form.pagado,
       contacto: form.contacto.trim() || null,
       fecha_entrega: form.fecha_entrega || null,
+      hora_entrega: form.hora_entrega || null,
       notas: form.notas.trim() || null,
     }
     if (editId) {
@@ -83,6 +125,7 @@ export default function EncargosPage() {
     setSaving(false)
     setModal(false)
     cargar()
+    avisarCambio()
   }
 
   async function marcarPagado(id, valor) {
@@ -94,6 +137,7 @@ export default function EncargosPage() {
     if (!confirm('¿Eliminar este encargo?')) return
     await supabase.from('encargos').delete().eq('id', id)
     cargar()
+    avisarCambio()
   }
 
   return (
@@ -129,6 +173,19 @@ export default function EncargosPage() {
         ))}
       </div>
 
+      {permiso === 'default' && (
+        <button onClick={activarAvisos}
+          className="w-full flex items-center gap-2 px-3 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-800 hover:bg-amber-100 transition-colors text-left">
+          <Bell size={16} className="shrink-0" />
+          <span>Activar notificaciones para que te avise {AVISO_MINUTOS / 60} hora antes de cada retiro</span>
+        </button>
+      )}
+      {permiso === 'denied' && (
+        <p className="text-xs text-gray-500 bg-gray-100 rounded-lg px-3 py-2">
+          Las notificaciones están bloqueadas en este navegador. Igual vas a ver el aviso dentro de la app; para recibirlas, permitilas en la configuración del sitio.
+        </p>
+      )}
+
       {loading ? (
         <p className="text-sm text-gray-400 py-8 text-center">Cargando…</p>
       ) : visible.length === 0 ? (
@@ -136,10 +193,17 @@ export default function EncargosPage() {
           {filtro === 'pendientes' ? 'No hay encargos pendientes.' : filtro === 'pagados' ? 'No hay encargos pagados.' : 'No hay encargos registrados.'}
         </p>
       ) : (
+        <div className="space-y-4">
+          {grupos.map(grupo => (
+          <section key={grupo.clave || 'sin-fecha'} className="space-y-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-500 px-1">{etiquetaDia(grupo.clave)}</h2>
         <ul className="space-y-2">
-          {visible.map(enc => (
+          {grupo.items.map(enc => {
+            const min = minutosParaRetiro(enc)
+            const porSalir = min != null && min >= 0 && min <= AVISO_MINUTOS
+            return (
             <li key={enc.id} className={`bg-white border rounded-xl p-4 flex items-start justify-between gap-3 ${
-              enc.pagado ? 'border-gray-100 opacity-70' : 'border-gray-200'
+              porSalir ? 'border-amber-300 ring-1 ring-amber-200' : enc.pagado ? 'border-gray-100 opacity-70' : 'border-gray-200'
             }`}>
               <div className="min-w-0 flex-1">
                 <div className="flex items-start gap-2">
@@ -150,17 +214,29 @@ export default function EncargosPage() {
                     }
                   </button>
                   <div className="min-w-0">
-                    <p className={`font-medium text-gray-900 ${enc.pagado ? 'line-through text-gray-400' : ''}`}>{enc.cliente}</p>
-                    <p className="text-sm text-gray-600 mt-0.5">{enc.pedido}</p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {enc.hora_entrega && (
+                        <span className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700">
+                          <Clock size={13} /> {fmtHora(enc.hora_entrega)}
+                        </span>
+                      )}
+                      <p className={`font-medium text-gray-900 ${enc.pagado ? 'line-through text-gray-400' : ''}`}>{enc.cliente}</p>
+                    </div>
+                    {porSalir && (
+                      <p className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 mt-1">
+                        <BellRing size={12} /> {min === 0 ? 'Sale ahora' : `Sale en ${min} min`}
+                      </p>
+                    )}
+                    {enc.peso && (
+                      <p className="text-sm text-gray-700 mt-1"><span className="text-gray-400">Peso:</span> {enc.peso}</p>
+                    )}
+                    <p className="text-sm text-gray-700 mt-0.5"><span className="text-gray-400">Producto:</span> {enc.pedido}</p>
                     <div className="flex flex-wrap gap-2 mt-1.5">
                       {enc.precio != null && (
                         <span className="text-xs bg-gray-100 text-gray-700 px-2 py-0.5 rounded-full font-medium">{fmt(enc.precio)}</span>
                       )}
                       {enc.contacto && (
                         <span className="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full">{enc.contacto}</span>
-                      )}
-                      {enc.fecha_entrega && (
-                        <span className="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded-full">Entrega: {fmtDate(enc.fecha_entrega)}</span>
                       )}
                       {enc.pagado && (
                         <span className="text-xs bg-green-50 text-green-700 px-2 py-0.5 rounded-full">Pagado</span>
@@ -179,8 +255,12 @@ export default function EncargosPage() {
                 </button>
               </div>
             </li>
-          ))}
+            )
+          })}
         </ul>
+          </section>
+          ))}
+        </div>
       )}
 
       {modal && (
@@ -202,12 +282,21 @@ export default function EncargosPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Pedido *</label>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Peso</label>
+                <input
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  value={form.peso}
+                  onChange={e => setForm(f => ({ ...f, peso: e.target.value }))}
+                  placeholder="Ej: 2 kg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Producto *</label>
                 <textarea rows={2}
                   className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 resize-none"
                   value={form.pedido}
                   onChange={e => setForm(f => ({ ...f, pedido: e.target.value }))}
-                  placeholder="Descripción del pedido"
+                  placeholder="Ej: Chicharrón de posta"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -230,14 +319,27 @@ export default function EncargosPage() {
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Fecha de entrega</label>
-                <input type="date"
-                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  value={form.fecha_entrega}
-                  onChange={e => setForm(f => ({ ...f, fecha_entrega: e.target.value }))}
-                />
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Fecha de retiro</label>
+                  <input type="date"
+                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    value={form.fecha_entrega}
+                    onChange={e => setForm(f => ({ ...f, fecha_entrega: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Hora de retiro</label>
+                  <input type="time"
+                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    value={form.hora_entrega}
+                    onChange={e => setForm(f => ({ ...f, hora_entrega: e.target.value }))}
+                  />
+                </div>
               </div>
+              {form.hora_entrega && !form.fecha_entrega && (
+                <p className="text-xs text-amber-600 -mt-1">Poné la fecha de retiro para que te avise una hora antes.</p>
+              )}
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">Notas</label>
                 <textarea rows={2}

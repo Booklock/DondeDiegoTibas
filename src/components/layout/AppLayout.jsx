@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import { Menu } from 'lucide-react'
 import Sidebar from './Sidebar'
+import AvisoEncargos from '../../modules/encargos/components/AvisoEncargos'
 
 export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -28,6 +29,8 @@ export default function AppLayout() {
           <Outlet />
         </main>
       </div>
+
+      <AvisoEncargos />
     </div>
   )
 }
