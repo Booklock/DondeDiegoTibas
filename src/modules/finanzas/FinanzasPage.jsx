@@ -1,4 +1,6 @@
 import { useState, useMemo, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import EfectivoTab from './components/EfectivoTab'
 import { useCierresDiarios, useGastosOperativos, fetchGastosCaja } from './hooks/useCierresDiarios'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Button } from '../../components/ui/Button'
@@ -10,7 +12,7 @@ import {
 } from 'recharts'
 import {
   Plus, CheckCircle, AlertTriangle, TrendingDown, TrendingUp, DollarSign,
-  ClipboardList, LayoutDashboard, ShoppingBag, ChevronDown, ChevronUp, Trash2, Pencil, Search
+  ClipboardList, LayoutDashboard, ShoppingBag, ChevronDown, ChevronUp, Trash2, Pencil, Search, Wallet
 } from 'lucide-react'
 
 const fmt = n => new Intl.NumberFormat('es-CR', { style: 'currency', currency: 'CRC', maximumFractionDigits: 0 }).format(n ?? 0)
@@ -801,10 +803,13 @@ const TABS = [
   { id: 'dashboard', label: 'Dashboard',      icon: LayoutDashboard },
   { id: 'cierres',   label: 'Cierres diarios', icon: ClipboardList },
   { id: 'gastos',    label: 'Gastos',           icon: TrendingDown },
+  { id: 'efectivo',  label: 'Efectivo',         icon: Wallet },
 ]
 
 export default function FinanzasPage() {
-  const [tab, setTab] = useState('dashboard')
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.some(t => t.id === params.get('tab')) ? params.get('tab') : 'dashboard'
+  const setTab = id => setParams(id === 'dashboard' ? {} : { tab: id }, { replace: true })
   return (
     <div className="p-4 sm:p-6">
       <PageHeader title="Finanzas" subtitle="Cierres diarios, romana, canales y gastos" />
@@ -819,6 +824,7 @@ export default function FinanzasPage() {
       {tab === 'dashboard' && <DashboardTab />}
       {tab === 'cierres'   && <CierresTab />}
       {tab === 'gastos'    && <GastosTab />}
+      {tab === 'efectivo'  && <EfectivoTab />}
     </div>
   )
 }
