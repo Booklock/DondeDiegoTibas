@@ -3,7 +3,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import {
   Users, Calendar, DollarSign, Package, Truck, LogOut, Home, ShoppingCart,
-  X, CreditCard, Bell, ClipboardList, Calculator, Trophy, Scale
+  X, CreditCard, Bell, ClipboardList, Calculator, Trophy, Scale, NotebookPen
 } from 'lucide-react'
 
 const navItems = [
@@ -14,6 +14,7 @@ const navItems = [
   { to: '/competencia',   label: 'Competencia',      icon: Trophy,        onlyDueno: true  },
   { to: '/merma',         label: 'Merma',            icon: Scale,         onlyDueno: false },
   { to: '/pagos',         label: 'Pagos',            icon: CreditCard,    onlyDueno: false },
+  { to: '/registro-pedidos', label: 'Registro de pedidos', icon: NotebookPen, onlyDueno: true },
   { to: '/proveedores',   label: 'Proveedores',      icon: Truck,         onlyDueno: true  },
   { to: '/encargos',      label: 'Encargos',         icon: ClipboardList, onlyDueno: false },
   { to: '/recordatorios', label: 'Recordatorios',    icon: Bell,          onlyDueno: false },
